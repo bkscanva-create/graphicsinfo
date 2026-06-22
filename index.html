@@ -1,0 +1,277 @@
+
+<h2 class="sr-only">Peta sebaran mitra kerja sama Universitas Mercu Buana, mencakup 1.273 mitra dalam negeri dan 145 mitra luar negeri</h2>
+
+<style>
+#map-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tab-btn { padding: 7px 20px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: transparent; color: var(--color-text-secondary); font-size: 14px; cursor: pointer; transition: all 0.15s; }
+.tab-btn.active { background: var(--color-background-info); color: var(--color-text-info); border-color: transparent; font-weight: 500; }
+.tab-btn:hover:not(.active) { background: var(--color-background-secondary); }
+.metric-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.metric { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 12px 16px; }
+.metric .label { font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px; }
+.metric .value { font-size: 22px; font-weight: 500; color: var(--color-text-primary); }
+.metric .sub { font-size: 12px; color: var(--color-text-secondary); margin-top: 2px; }
+#map-container { position: relative; width: 100%; }
+#map-container svg { width: 100%; display: block; }
+.tooltip { position: absolute; background: var(--color-background-primary); border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); padding: 10px 14px; font-size: 13px; pointer-events: none; display: none; z-index: 10; min-width: 150px; max-width: 220px; }
+.tooltip .t-name { font-weight: 500; color: var(--color-text-primary); margin-bottom: 4px; }
+.tooltip .t-total { color: var(--color-text-secondary); }
+.tooltip .t-aktif { color: var(--color-text-success); font-size: 12px; margin-top: 2px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--color-text-secondary); align-items: center; }
+.legend-item { display: flex; align-items: center; gap: 5px; }
+.legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+</style>
+
+<div style="padding: 4px 0 12px;">
+  <div class="metric-row">
+    <div class="metric">
+      <div class="label">Total mitra</div>
+      <div class="value">1.418</div>
+      <div class="sub">Dari 2 sheet MOU/MOA</div>
+    </div>
+    <div class="metric">
+      <div class="label">Mitra dalam negeri</div>
+      <div class="value">1.273</div>
+      <div class="sub">Nasional &amp; lokal</div>
+    </div>
+    <div class="metric">
+      <div class="label">Mitra luar negeri</div>
+      <div class="value">145</div>
+      <div class="sub">26 negara</div>
+    </div>
+  </div>
+
+  <div id="map-tabs">
+    <button class="tab-btn active" onclick="showTab('dn')">Dalam Negeri</button>
+    <button class="tab-btn" onclick="showTab('ln')">Luar Negeri</button>
+  </div>
+
+  <div id="map-container">
+    <div class="tooltip" id="tooltip"></div>
+  </div>
+
+  <div class="legend" id="legend"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+
+const provData = {
+  'DKI Jakarta': { total: 602, aktif: 262, lat: -6.2, lon: 106.816 },
+  'Banten': { total: 186, aktif: 81, lat: -6.4, lon: 106.1 },
+  'Jawa Barat': { total: 183, aktif: 91, lat: -7.0, lon: 107.6 },
+  'Jawa Tengah': { total: 71, aktif: 40, lat: -7.15, lon: 110.0 },
+  'Jawa Timur': { total: 35, aktif: 16, lat: -7.5, lon: 112.2 },
+  'Riau': { total: 34, aktif: 13, lat: 0.5, lon: 101.4 },
+  'Sumatera Utara': { total: 12, aktif: 6, lat: 2.1, lon: 99.5 },
+  'Sumatera Selatan': { total: 12, aktif: 5, lat: -3.3, lon: 104.0 },
+  'Sumatera Barat': { total: 12, aktif: 4, lat: -0.8, lon: 100.4 },
+  'NTB': { total: 8, aktif: 4, lat: -8.65, lon: 117.4 },
+  'Sulawesi Selatan': { total: 8, aktif: 6, lat: -5.1, lon: 119.4 },
+  'Lampung': { total: 7, aktif: 2, lat: -4.9, lon: 105.3 },
+  'Kepulauan Riau': { total: 6, aktif: 2, lat: 1.0, lon: 104.0 },
+  'DI Yogyakarta': { total: 1, aktif: 0, lat: -7.8, lon: 110.4 },
+  'Bengkulu': { total: 4, aktif: 3, lat: -3.8, lon: 102.3 },
+  'Kalimantan Timur': { total: 4, aktif: 4, lat: 0.5, lon: 116.8 },
+  'Bangka Belitung': { total: 3, aktif: 0, lat: -2.7, lon: 106.0 },
+  'Kalimantan Barat': { total: 3, aktif: 3, lat: 0.0, lon: 109.3 },
+  'Kalimantan Selatan': { total: 3, aktif: 1, lat: -3.0, lon: 115.3 },
+  'Papua': { total: 3, aktif: 2, lat: -4.0, lon: 137.5 },
+  'NTT': { total: 2, aktif: 1, lat: -9.0, lon: 122.5 },
+  'Sulawesi Utara': { total: 2, aktif: 2, lat: 1.5, lon: 124.8 },
+  'Jambi': { total: 2, aktif: 0, lat: -1.6, lon: 103.6 },
+  'Aceh': { total: 2, aktif: 2, lat: 4.7, lon: 96.7 },
+  'Gorontalo': { total: 1, aktif: 1, lat: 0.5, lon: 123.1 },
+  'Sulawesi Tengah': { total: 1, aktif: 0, lat: -1.4, lon: 120.9 },
+  'Sulawesi Tenggara': { total: 1, aktif: 1, lat: -4.1, lon: 122.2 },
+};
+
+const intlData = {
+  'Malaysia': { total: 54, aktif: 36, lat: 3.1, lon: 101.7 },
+  'China': { total: 19, aktif: 10, lat: 35.9, lon: 104.2 },
+  'India': { total: 9, aktif: 2, lat: 20.6, lon: 79.1 },
+  'South Korea': { total: 6, aktif: 4, lat: 35.9, lon: 127.8 },
+  'Thailand': { total: 6, aktif: 4, lat: 13.7, lon: 100.5 },
+  'Vietnam': { total: 6, aktif: 1, lat: 14.1, lon: 107.9 },
+  'Cambodia': { total: 5, aktif: 0, lat: 12.6, lon: 104.9 },
+  'Philippines': { total: 5, aktif: 0, lat: 12.9, lon: 121.8 },
+  'Australia': { total: 3, aktif: 2, lat: -25.3, lon: 133.8 },
+  'Pakistan': { total: 3, aktif: 3, lat: 30.4, lon: 69.3 },
+  'Russia': { total: 3, aktif: 3, lat: 61.5, lon: 90.0 },
+  'Timor-Leste': { total: 2, aktif: 2, lat: -8.9, lon: 125.7 },
+  'United Kingdom': { total: 2, aktif: 0, lat: 52.4, lon: -1.7 },
+  'Singapore': { total: 2, aktif: 1, lat: 1.3, lon: 103.8 },
+  'Taiwan': { total: 2, aktif: 2, lat: 23.7, lon: 120.9 },
+  'Spain': { total: 2, aktif: 1, lat: 40.0, lon: -4.0 },
+  'Japan': { total: 1, aktif: 0, lat: 36.2, lon: 138.3 },
+  'Brunei': { total: 2, aktif: 2, lat: 4.9, lon: 114.9 },
+  'France': { total: 1, aktif: 0, lat: 46.2, lon: 2.2 },
+  'Turkey': { total: 1, aktif: 0, lat: 39.0, lon: 35.2 },
+  'Finland': { total: 1, aktif: 0, lat: 61.9, lon: 25.7 },
+  'Uzbekistan': { total: 1, aktif: 1, lat: 41.4, lon: 64.6 },
+  'Yemen': { total: 1, aktif: 1, lat: 15.6, lon: 48.5 },
+  'Somalia': { total: 1, aktif: 1, lat: 5.1, lon: 46.2 },
+  'Ireland': { total: 1, aktif: 1, lat: 53.4, lon: -8.2 },
+  'USA': { total: 1, aktif: 0, lat: 38.0, lon: -97.0 },
+};
+
+const tooltip = document.getElementById('tooltip');
+const container = document.getElementById('map-container');
+
+function showTip(e, name, d) {
+  tooltip.style.display = 'block';
+  tooltip.innerHTML = `<div class="t-name">${name}</div><div class="t-total"><b>${d.total}</b> mitra</div><div class="t-aktif">Aktif: ${d.aktif} | Tidak aktif: ${d.total - d.aktif}</div>`;
+  const rect = container.getBoundingClientRect();
+  let x = e.clientX - rect.left + 12;
+  let y = e.clientY - rect.top - 10;
+  if (x + 230 > rect.width) x = x - 250;
+  tooltip.style.left = x + 'px';
+  tooltip.style.top = y + 'px';
+}
+
+function hideTip() { tooltip.style.display = 'none'; }
+
+let currentTab = 'dn';
+
+function showTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach((b, i) => {
+    b.classList.toggle('active', (i === 0 && tab === 'dn') || (i === 1 && tab === 'ln'));
+  });
+  container.querySelector('svg')?.remove();
+  if (tab === 'dn') drawIndonesia();
+  else drawWorld();
+}
+
+function drawIndonesia() {
+  const vals = Object.values(provData).map(d => d.total);
+  const maxV = Math.max(...vals);
+  const rScale = d3.scaleSqrt().domain([0, maxV]).range([6, 40]);
+
+  d3.json('https://cdn.jsdelivr.net/npm/datamaps@0.5.10/src/js/data/idn.topo.json').then(topo => {
+    const key = Object.keys(topo.objects)[0];
+    const features = topojson.feature(topo, topo.objects[key]).features;
+    const width = 680, height = 340;
+    const proj = d3.geoMercator().fitSize([width, height], topojson.feature(topo, topo.objects[key]));
+    const path = d3.geoPath(proj);
+    const svg = d3.select('#map-container').append('svg').attr('viewBox', `0 0 ${width} ${height}`);
+
+    svg.selectAll('path').data(features).join('path')
+      .attr('d', path)
+      .attr('fill', isDark ? '#2a2a2a' : '#e8f4f8')
+      .attr('stroke', isDark ? '#444' : '#b0cdd8')
+      .attr('stroke-width', 0.5);
+
+    Object.entries(provData).forEach(([name, d]) => {
+      const [x, y] = proj([d.lon, d.lat]);
+      const r = rScale(d.total);
+      const aktifPct = d.aktif / d.total;
+      const g = svg.append('g').style('cursor', 'pointer');
+
+      g.append('circle').attr('cx', x).attr('cy', y).attr('r', r)
+        .attr('fill', isDark ? 'rgba(24,95,165,0.55)' : 'rgba(55,138,221,0.35)')
+        .attr('stroke', isDark ? '#85b7eb' : '#185fa5').attr('stroke-width', 1.2);
+
+      const arc = d3.arc().innerRadius(0).outerRadius(r)
+        .startAngle(0).endAngle(aktifPct * 2 * Math.PI);
+      g.append('path').attr('transform', `translate(${x},${y})`).attr('d', arc())
+        .attr('fill', isDark ? '#5DCAA5' : '#1D9E75').attr('opacity', 0.8);
+
+      if (r >= 14) {
+        g.append('text').attr('x', x).attr('y', y + 4)
+          .attr('text-anchor', 'middle').attr('font-size', Math.min(r * 0.55, 13))
+          .attr('fill', isDark ? '#fff' : '#042C53').attr('font-weight', '500')
+          .text(d.total);
+      }
+
+      g.on('mousemove', e => showTip(e, name, d)).on('mouseleave', hideTip);
+    });
+
+    drawLegend('dn', rScale);
+  }).catch(() => drawFallback('dn'));
+}
+
+function drawWorld() {
+  const vals = Object.values(intlData).map(d => d.total);
+  const maxV = Math.max(...vals);
+  const rScale = d3.scaleSqrt().domain([0, maxV]).range([5, 30]);
+
+  d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then(world => {
+    const width = 680, height = 380;
+    const proj = d3.geoNaturalEarth1().scale(130).translate([width / 2, height / 2]);
+    const path = d3.geoPath(proj);
+    const svg = d3.select('#map-container').append('svg').attr('viewBox', `0 0 ${width} ${height}`);
+
+    svg.append('path').datum({ type: 'Sphere' })
+      .attr('d', path).attr('fill', isDark ? '#1a2a3a' : '#ddeef6').attr('stroke', 'none');
+
+    const countries = topojson.feature(world, world.objects.countries).features;
+    svg.selectAll('path.land').data(countries).join('path')
+      .attr('class', 'land').attr('d', path)
+      .attr('fill', isDark ? '#2a2a2a' : '#e8ede6')
+      .attr('stroke', isDark ? '#3a3a3a' : '#c8d4c0').attr('stroke-width', 0.4);
+
+    Object.entries(intlData).forEach(([name, d]) => {
+      const [x, y] = proj([d.lon, d.lat]);
+      if (!x || !y) return;
+      const r = rScale(d.total);
+      const aktifPct = d.aktif / d.total;
+      const g = svg.append('g').style('cursor', 'pointer');
+
+      g.append('circle').attr('cx', x).attr('cy', y).attr('r', r)
+        .attr('fill', isDark ? 'rgba(83,74,183,0.55)' : 'rgba(127,119,221,0.35)')
+        .attr('stroke', isDark ? '#AFA9EC' : '#534AB7').attr('stroke-width', 1);
+
+      const arc = d3.arc().innerRadius(0).outerRadius(r)
+        .startAngle(0).endAngle(aktifPct * 2 * Math.PI);
+      g.append('path').attr('transform', `translate(${x},${y})`).attr('d', arc())
+        .attr('fill', isDark ? '#5DCAA5' : '#1D9E75').attr('opacity', 0.8);
+
+      if (r >= 12) {
+        g.append('text').attr('x', x).attr('y', y + 4)
+          .attr('text-anchor', 'middle').attr('font-size', Math.min(r * 0.6, 12))
+          .attr('fill', isDark ? '#fff' : '#26215C').attr('font-weight', '500')
+          .text(d.total);
+      }
+
+      g.on('mousemove', e => showTip(e, name, d)).on('mouseleave', hideTip);
+    });
+
+    drawLegend('ln', rScale);
+  }).catch(() => drawFallback('ln'));
+}
+
+function drawLegend(tab, rScale) {
+  const leg = document.getElementById('legend');
+  const sizes = tab === 'dn' ? [10, 50, 200, 602] : [1, 5, 20, 54];
+  const baseColor = tab === 'dn' ? '#185fa5' : '#534AB7';
+  leg.innerHTML = `
+    <span style="font-size:12px;color:var(--color-text-secondary);">Jumlah mitra:</span>
+    ${sizes.map(v => `<span class="legend-item"><svg width="${rScale(v)*2+2}" height="${rScale(v)*2+2}" style="display:inline-block;vertical-align:middle"><circle cx="${rScale(v)+1}" cy="${rScale(v)+1}" r="${rScale(v)}" fill="${baseColor}" opacity="0.35" stroke="${baseColor}" stroke-width="1"/></svg> ${v}</span>`).join('')}
+    <span class="legend-item"><svg width="14" height="14" style="display:inline-block;vertical-align:middle"><circle cx="7" cy="7" r="6" fill="#1D9E75" opacity="0.8"/></svg> proporsi aktif</span>
+  `;
+}
+
+function drawFallback(tab) {
+  const data = tab === 'dn' ? provData : intlData;
+  const sorted = Object.entries(data).sort((a,b) => b[1].total - a[1].total);
+  const maxV = sorted[0][1].total;
+  const svg = d3.select('#map-container').append('svg').attr('viewBox', `0 0 680 ${sorted.length * 22 + 40}`);
+
+  svg.append('text').attr('x', 10).attr('y', 20).attr('font-size', 13).attr('fill', 'var(--color-text-secondary)').text('Peta tidak tersedia – menampilkan grafik batang');
+
+  sorted.forEach(([name, d], i) => {
+    const y = 35 + i * 22;
+    const bw = (d.total / maxV) * 400;
+    svg.append('rect').attr('x', 140).attr('y', y).attr('width', bw).attr('height', 16).attr('rx', 3)
+      .attr('fill', tab === 'dn' ? '#185fa5' : '#534AB7').attr('opacity', 0.65);
+    svg.append('text').attr('x', 135).attr('y', y + 12).attr('text-anchor', 'end').attr('font-size', 11).attr('fill', 'var(--color-text-secondary)').text(name);
+    svg.append('text').attr('x', 145 + bw).attr('y', y + 12).attr('font-size', 11).attr('fill', 'var(--color-text-primary)').text(d.total);
+  });
+  document.getElementById('legend').innerHTML = '';
+}
+
+drawIndonesia();
+</script>
